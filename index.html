@@ -64,6 +64,20 @@ tfoot td{font-weight:800;background:var(--hov);border-top:2px solid var(--yel);b
 <div class="scope"><div><span class="dot"></span>Showing Scope: <b class="r" id="sc"></b></div><div><span class="src" id="src">Google Sheet se load ho raha hai...</span></div><div class="hint">Division table ki row par click karke filter lagao</div></div>
 <nav role="tablist" id="nav"></nav><section id="v"></section>
 <script>
+const SOURCES = {
+  dd: { id: '1zuZvJcyFuvti5zZaf1q6rejkbVlB7leWJOoUOxieHD0', tab: 'Form Responses 1', mode: 'dbu',
+        div: 'division', unit: 'dbu name', sup: 'stickers supplie' },
+  ds: { id: '1EvsTIzGykZUVgftyc_xxruFtEwjhn6liBb7Jc4QRu9M', tab: 'Form Responses 1', mode: 'dbusticker',
+        div: 'name of division', unit: 'name of dbu', sup: 'stickers supplie' },
+  sv: { id: '1v4wDEAH1Nh7QYpawSWTdrN2MF6NelpbKi5AebRcO1gQ', tab: 'Form Responses 1', mode: 'sub',
+        div: 'मंडल', unit: 'उपमंडल', sup: 'visiting card supplied' },
+  ss: { id: '1QtiINFoD2ntihzP9v0sar-ZdhCItJTMKp3cud0Tyj9A', tab: 'Form Responses 1', mode: 'sub',
+        div: 'name of division', unit: 'name of sub division', sup: 'stcikers supplied' }
+};
+const DBU_KEYS = [['madanganj','Madanganj HO'],['nasirabad','Nasirabad HO'],['beawar','Beawar HO'],
+  ['ajmer','Ajmer HO'],['bhilwara','Bhilwara HO'],['chittorgarh','Chittorgarh HO'],['banswara','Banswara HO'],
+  ['basnwara','Banswara HO'],['dungarpur','Dungarpur HO'],['jhalawar','Jhalawar HO'],['kota','Kota HO'],
+  ['ngm','NGM HO'],['bundi','Bundi HO'],['tonk','Tonk HO'],['udaipur','Udaipur HO']];
 let D,divs;
 const C=[["dd","DBU Visiting Card","DBU","Distributed = form responses (1 response = 1 visit)."],["ds","DBU Sticker","DBU","Supplied sirf Division ke level par mila hai, isliye DBU table me sirf pasted ginti hai."],["sv","SDBU Visiting Card","Sub Division","Ajmer, Kishangarh aur Beawar sub division ka supplied sheet me nahi hai."],["ss","SDBU Sticker","Sub Division","Distributed = Google Form me darj sticker pasted responses."]];
 let F="",T="ov";
@@ -102,6 +116,67 @@ function init(d){D=d;divs=[...new Set(Object.values(D).flatMap(c=>c.div.map(r=>r
 f.innerHTML=`<option value="">All Divisions (Ajmer Region)</option>`+divs.map(x=>`<option>${x}</option>`).join("");
 document.getElementById("meta").textContent=`Executive Monitoring • ${divs.length} Divisions • ${D.ss.rows.length} Sub-Divisions`;
 document.getElementById("src").textContent="Live Google Sheet • "+new Date().toLocaleString("en-IN");render();}
-v.innerHTML='<p class="note">Data load ho raha hai...</p>';
-google.script.run.withSuccessHandler(init).withFailureHandler(e=>{v.innerHTML='<p class="note">Data nahi aaya: '+String(e.message||e).replace(/</g,"&lt;")+'</p>'}).getData();
+const esc=s=>String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;");
+const showErr=e=>{document.getElementById("src").textContent="Load error";v.innerHTML='<p class="note">Data nahi aaya: '+esc(e&&e.message?e.message:e)+'</p>'};
+const has_=v=>v!==''&&v!==null&&v!==undefined&&String(v).trim()!=='';
+const num_=v=>Number(String(v).replace(/,/g,'').trim());
+function dv_(x){const t=String(x||'').trim().split(/\s+/)[0]||'';const r=t.charAt(0).toUpperCase()+t.slice(1).toLowerCase();return r==='Bhiwarara'?'Bhilwara':r;}
+function sb_(x){return String(x||'').trim().replace(/\s*sub\s*division\s*$/i,'').trim();}
+function nd_(x){const s=String(x||'').toLowerCase().replace(/[.\s]/g,'');for(const[k,n]of DBU_KEYS)if(s.indexOf(k)!==-1)return n;return null;}
+function agg_(rows){const o={};rows.forEach(r=>{const a=o[r.d]=o[r.d]||[0,0,0];a[0]+=r.s||0;a[1]+=r.x;a[2]+=r.s!=null?1:0;});return Object.keys(o).sort().map(d=>({d:d,s:o[d][2]?o[d][0]:null,x:o[d][1]}));}
+function parseCSV(text){
+  if(text.charCodeAt(0)===0xFEFF)text=text.slice(1);
+  const rows=[];let row=[],cur='',inQ=false;
+  for(let i=0;i<text.length;i++){
+    const ch=text[i];
+    if(inQ){if(ch==='"'){if(text[i+1]==='"'){cur+='"';i++;}else inQ=false;}else cur+=ch;}
+    else{if(ch==='"')inQ=true;else if(ch===','){row.push(cur);cur='';}else if(ch==='\r'){if(text[i+1]==='\n')i++;row.push(cur);rows.push(row);row=[];cur='';}else if(ch==='\n'){row.push(cur);rows.push(row);row=[];cur='';}else cur+=ch;}
+  }
+  if(cur!==''||row.length){row.push(cur);rows.push(row);}
+  return rows.filter(r=>r.length>1||r[0]!=='');
+}
+function summarize_(values,cfg){
+  if(!values.length)throw new Error('Sheet khali hai: '+cfg.tab);
+  const head=values[0].map(h=>String(h).trim().toLowerCase());
+  const ix=k=>head.findIndex(h=>h.indexOf(k)!==-1);
+  const iT=ix('timestamp'),iD=ix(cfg.div),iN=ix(cfg.unit),iS=ix(cfg.sup);
+  if([iT,iD,iN,iS].indexOf(-1)!==-1)throw new Error('Header nahi mila: '+cfg.tab+' / '+cfg.unit);
+  const sup={},cnt={},divOf={},tally={},dSup={},dCnt={};
+  for(let r=1;r<values.length;r++){
+    const row=values[r],d=dv_(row[iD]);
+    const name=cfg.mode==='dbu'||cfg.mode==='dbusticker'?nd_(row[iN]):sb_(row[iN]);
+    if(cfg.mode==='dbusticker'){
+      if(has_(row[iS])&&!has_(row[iN])){dSup[d]=(dSup[d]||0)+num_(row[iS]);continue;}
+      if(has_(row[iN])&&name){cnt[name]=(cnt[name]||0)+1;dCnt[d]=(dCnt[d]||0)+1;const t=tally[name]=tally[name]||{};t[d]=(t[d]||0)+1;}
+      continue;
+    }
+    if(!name)continue;
+    if(has_(row[iS])&&!has_(row[iT])){sup[name]=num_(row[iS]);divOf[name]=d;}
+    else if(has_(row[iT])){cnt[name]=(cnt[name]||0)+1;if(!divOf[name])divOf[name]=d;}
+  }
+  if(cfg.mode==='dbusticker')Object.keys(tally).forEach(n=>{divOf[n]=Object.keys(tally[n]).sort((a,b)=>tally[n][b]-tally[n][a])[0];});
+  const names=Object.keys(cfg.mode==='dbusticker'?cnt:Object.assign({},sup,cnt));
+  const rows=names.map(n=>({d:divOf[n],n:n,s:sup[n]!=null?sup[n]:null,x:cnt[n]||0})).sort((a,b)=>a.d<b.d?-1:a.d>b.d?1:a.n<b.n?-1:a.n>b.n?1:0);
+  const div=cfg.mode==='dbusticker'?Object.keys(Object.assign({},dSup,dCnt)).sort().map(d=>({d:d,s:dSup[d]!=null?dSup[d]:null,x:dCnt[d]||0})):agg_(rows);
+  return{div:div,rows:rows};
+}
+async function fetchSheet(k,c){
+  const url=`https://docs.google.com/spreadsheets/d/${c.id}/gviz/tq?tqx=out:csv&headers=1&sheet=${encodeURIComponent(c.tab)}`;
+  const r=await fetch(url);
+  const ct=(r.headers.get('content-type')||'').toLowerCase();
+  const txt=await r.text();
+  if(!r.ok||ct.includes('text/html')||/^\s*</.test(txt))throw new Error(`Sheet "${k}" public nahi hai. Share setting ko "Anyone with the link (Viewer)" karein.`);
+  return summarize_(parseCSV(txt),c);
+}
+async function loadData(){
+  v.innerHTML='<p class="note">Google Sheets se data load ho raha hai...</p>';
+  try{
+    const entries=await Promise.all(Object.keys(SOURCES).map(async k=>[k,await fetchSheet(k,SOURCES[k])]));
+    init(Object.fromEntries(entries));
+  }catch(e){
+    const msg=e instanceof TypeError?'Google Sheet access/CORS blocked — sabhi 4 Google Sheets ki Share setting "Anyone with the link (Viewer)" par set karein.':(e&&e.message?e.message:e);
+    showErr(msg);
+  }
+}
+loadData();
 </script></main></body></html>
