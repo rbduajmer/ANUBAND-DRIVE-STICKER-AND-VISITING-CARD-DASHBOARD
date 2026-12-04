@@ -53,7 +53,16 @@ tfoot td{font-weight:800;background:var(--hov);border-top:2px solid var(--yel);b
 .chip{display:inline-block;min-width:56px;text-align:center;padding:2px 10px;border-radius:99px;font-size:13px;font-weight:700;background:var(--lob);color:var(--lo)}
 .chip.m{background:var(--midb);color:var(--mid)}.chip.h{background:var(--hib);color:var(--hi)}
 .note{color:var(--mute);font-size:13px;margin-top:14px;max-width:75ch}.na{color:var(--mute)}
-@media (max-width:560px){h1{font-size:21px}.k b{font-size:28px}select{min-width:0;width:100%}.ctl>div{flex:1}}
+.bar-row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin:12px 0}
+.seg{display:inline-flex;gap:6px;flex-wrap:wrap;align-items:center}
+.seg button,.bc button{font:inherit;font-size:13px;font-weight:600;background:var(--card);border:1px solid var(--line);color:var(--ink);border-radius:99px;padding:6px 14px;cursor:pointer}
+.seg button[aria-pressed=true]{background:var(--maroon);border-color:var(--maroon);color:#fff}
+.seg button:disabled{opacity:.45;cursor:not-allowed}
+.bc{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:13px;color:var(--mute);margin:0 0 10px}
+.bc b{color:var(--ink)}.bc button{padding:4px 12px;font-size:12.5px}
+.srch{font:inherit;font-size:13.5px;padding:7px 12px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);min-width:220px}
+.arr{color:var(--mute);margin-left:6px;font-size:12px}
+@media (max-width:560px){h1{font-size:21px}.k b{font-size:28px}select{min-width:0;width:100%}.ctl>div{flex:1}.srch{width:100%}}
 </style></head><body>
 <header><div class="hw"><div class="brand"><div class="logo">✉</div><div>
 <span class="pill">DEPARTMENT OF POSTS • INDIA POST</span>
@@ -78,27 +87,31 @@ const DBU_KEYS = [['madanganj','Madanganj HO'],['nasirabad','Nasirabad HO'],['be
   ['ajmer','Ajmer HO'],['bhilwara','Bhilwara HO'],['chittorgarh','Chittorgarh HO'],['banswara','Banswara HO'],
   ['basnwara','Banswara HO'],['dungarpur','Dungarpur HO'],['jhalawar','Jhalawar HO'],['kota','Kota HO'],
   ['ngm','NGM HO'],['bundi','Bundi HO'],['tonk','Tonk HO'],['udaipur','Udaipur HO']];
+const AO_KEYS=['name of account office','account office name','account office','name of ao','ao name','a/o',/\ba\.?o\.?\b/,'लेखा कार्यालय','लेखा ऑफिस','लेखा'];
+const BO_KEYS=['name of the bo','name of bo','bo name','name of branch office','branch office','branch post office','शाखा डाकघर','ब्रांच ऑफिस','बीओ का नाम','बीओ',/\bb\.?o\.?\b/];
 let D,divs;
 const C=[["dd","DBU Visiting Card","DBU","Distributed = form responses (1 response = 1 visit)."],["ds","DBU Sticker","DBU","Supplied sirf Division ke level par mila hai, isliye DBU table me sirf pasted ginti hai."],["sv","SDBU Visiting Card","Sub Division","Ajmer, Kishangarh aur Beawar sub division ka supplied sheet me nahi hai."],["ss","SDBU Sticker","Sub Division","Distributed = Google Form me darj sticker pasted responses."]];
-let F="",T="ov";
+let F="",T="ov",L="sub",S="",A="",Q="";
 const n=v=>v==null?"<span class=na>-</span>":v.toLocaleString("en-IN"),p=(x,s)=>s?(x/s*100).toFixed(1)+"%":"-";
 const sum=(a,k)=>a.reduce((t,r)=>t+(r[k]||0),0);
 const lv=(x,s)=>{const q=x/s*100;return q>=30?"h":q>=10?"m":""};
 const chip=(x,s)=>s?`<span class="chip ${lv(x,s)}">${p(x,s)}</span>`:"-";
 const bar=(x,s)=>s?`<div class="bar ${lv(x,s)}"><i style="width:${Math.min(100,x/s*100)}%"></i></div>`:"";
 const fl=a=>a.filter(r=>!F||r.d==F);
-const row=(a,b,s,x,cl)=>`<tr${cl}><td>${a}</td><td>${b}</td><td>${n(s)}</td><td>${n(x)}</td><td>${s==null?n(null):n(s-x)}</td><td>${chip(x,s)}</td><td>${bar(x,s)}</td></tr>`;
+const esc=s=>String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
+const row=(a,b,s,x,cl,ar="")=>`<tr${cl}><td>${esc(a)}</td><td>${esc(b)}${ar}</td><td>${n(s)}</td><td>${n(x)}</td><td>${s==null?n(null):n(s-x)}</td><td>${chip(x,s)}</td><td>${bar(x,s)}</td></tr>`;
 const head=u=>`<thead><tr><th>${u[0]}</th><th>${u[1]}</th><th>Supplied</th><th>Distributed</th><th>Balance</th><th>%</th><th>Progress</th></tr></thead>`;
 const card=(cls,l,v,sub,ic)=>`<div class="k ${cls}"><span>${l}</span><i>${ic}</i><b>${v}</b>${sub?`<small>${sub}</small>`:""}</div>`;
 const f=document.getElementById("f"),v=document.getElementById("v"),nav=document.getElementById("nav");
-f.onchange=()=>{F=f.value;render()};document.getElementById("rs").onclick=()=>{F="";f.value="";render()};
+f.onchange=()=>{F=f.value;S="";A="";render()};
+document.getElementById("rs").onclick=()=>{F="";f.value="";S="";A="";L="sub";Q="";render()};
 const tabs=[["ov","Overview"]].concat(C.map(c=>[c[0],c[1]]));
 function render(){
 document.getElementById("sc").textContent=F?F+" Division":`Ajmer Region (${divs.length} Divisions)`;
 nav.innerHTML=tabs.map(t=>`<button role="tab" aria-selected="${t[0]==T}" data-t="${t[0]}">${t[1]}</button>`).join("");
-nav.querySelectorAll("button").forEach(b=>b.onclick=()=>{T=b.dataset.t;render()});
+nav.querySelectorAll("button").forEach(b=>b.onclick=()=>{T=b.dataset.t;S="";A="";L="sub";Q="";render()});
 T=="ov"?overview():detail(C.find(c=>c[0]==T));
-v.querySelectorAll("tr.cl").forEach(r=>r.onclick=()=>{F=F==r.dataset.d?"":r.dataset.d;f.value=F;render()});}
+v.querySelectorAll("tr.cl[data-d]").forEach(r=>r.onclick=()=>{F=F==r.dataset.d?"":r.dataset.d;f.value=F;S="";A="";render()});}
 function overview(){
 const cr=C.map(c=>{const d=fl(D[c[0]].div);return[c[1],sum(d,"s"),sum(d,"x")]});
 const dl=divs.filter(d=>!F||d==F);
@@ -107,16 +120,94 @@ v.innerHTML=`<div class="kpis">${cr.map((c,i)=>card(cc[i],c[0],n(c[2]),"Distribu
 <h2>Campaign-wise summary</h2><div class="box"><table><thead><tr><th>Campaign</th><th>Supplied</th><th>Distributed</th><th>Balance</th><th>%</th><th>Progress</th></tr></thead><tbody>${cr.map(c=>`<tr><td>${c[0]}</td><td>${n(c[1])}</td><td>${n(c[2])}</td><td>${n(c[1]-c[2])}</td><td>${chip(c[2],c[1])}</td><td>${bar(c[2],c[1])}</td></tr>`).join("")}</tbody></table></div>
 <h2>Division-wise distributed</h2><div class="box"><table><thead><tr><th>Division</th>${C.map(c=>`<th>${c[1]}</th>`).join("")}<th>Total</th></tr></thead><tbody>${dl.map(d=>{const x=C.map(c=>(D[c[0]].div.find(r=>r.d==d)||{x:0}).x);return`<tr class="cl${F==d?" sel":""}" data-d="${d}"><td>${d}</td>${x.map(k=>`<td>${n(k)}</td>`).join("")}<td>${n(x.reduce((a,b)=>a+b,0))}</td></tr>`}).join("")}</tbody><tfoot><tr><td>Total</td>${cr.map(c=>`<td>${n(c[2])}</td>`).join("")}<td>${n(cr.reduce((a,c)=>a+c[2],0))}</td></tr></tfoot></table></div>
 <p class="note">Alag spelling wale Division, DBU aur Sub Division naam mila diye gaye hain. DBU Visiting Card ki ek hi file ginti me li gayi hai.</p>`;}
-function detail(c){const d=D[c[0]],dv=fl(d.div),dr=fl(d.rows),S=sum(dv,"s"),X=sum(dv,"x");
-v.innerHTML=`<div class="kpis">${card("c1","Total Supplied",n(S),"","📦")}${card("c2","Total Distributed",n(X),"","✅")}${card("c3","Remaining Balance",n(S-X),"","⏳")}${card("c4","Utilization",p(X,S),"","📈")}${card("c5",c[2]+"s covered",n(dr.length),"","🏢")}</div>
-<h2>Division-wise summary</h2><div class="box"><table>${head(["Division","Units"])}<tbody>${dv.map(r=>row(r.d,d.rows.filter(q=>q.d==r.d).length+" "+c[2],r.s,r.x,` class="cl${F==r.d?" sel":""}" data-d="${r.d}"`)).join("")}</tbody><tfoot><tr><td>Total</td><td>${dr.length} ${c[2]}</td><td>${n(S)}</td><td>${n(X)}</td><td>${n(S-X)}</td><td>${chip(X,S)}</td><td></td></tr></tfoot></table></div>
+function sdbuRows(d){
+  const q=Q.trim().toLowerCase(),sLow=S.toLowerCase(),aLow=A.toLowerCase();
+  const match=vals=>!q||vals.some(x=>String(x||'').toLowerCase().includes(q));
+  if(L==='ao')return fl(d.ao||[]).filter(r=>(!S||r.sbd.toLowerCase()===sLow)&&match([r.d,r.sbd,r.ao]));
+  if(L==='bo')return fl(d.bo||[]).filter(r=>(!S||r.sbd.toLowerCase()===sLow)&&(!A||r.ao.toLowerCase()===aLow)&&match([r.d,r.sbd,r.ao,r.bo]));
+  return fl(d.rows).filter(r=>match([r.d,r.n]));
+}
+function sdbuTableHtml(c,d){
+  const rows=sdbuRows(d),canAO=!!d.hasAO,canBO=!!d.hasBO;
+  if(L==='ao'){
+    const body=rows.length?rows.map(r=>`<tr class="${canBO?'cl':''}" ${canBO?`data-sbd="${esc(r.sbd)}" data-ao="${esc(r.ao)}"`:''}><td>${esc(r.d)}</td><td>${esc(r.sbd)}</td><td>${esc(r.ao)}${canBO?'<span class="arr">›</span>':''}</td><td>${n(r.bos)}</td><td>${n(r.x)}</td></tr>`).join("")
+      :`<tr><td colspan="5" class="na">Koi Account Office record nahi mila.</td></tr>`;
+    return{head:`<thead><tr><th>Division</th><th>Sub Division</th><th>Account Office</th><th>BOs</th><th>Distributed</th></tr></thead>`,
+      body,foot:`<tfoot><tr><td>Total</td><td>${n(new Set(rows.map(r=>r.sbd)).size)} Sub Div</td><td>${n(rows.length)} Account Offices</td><td>${n(sum(rows,'bos'))}</td><td>${n(sum(rows,'x'))}</td></tr></tfoot>`};
+  }
+  if(L==='bo'){
+    const body=rows.length?rows.map(r=>`<tr><td>${esc(r.d)}</td><td>${esc(r.sbd)}</td><td>${esc(r.ao)}</td><td>${esc(r.bo)}</td><td>${n(r.x)}</td></tr>`).join("")
+      :`<tr><td colspan="5" class="na">Koi BO record nahi mila.</td></tr>`;
+    return{head:`<thead><tr><th>Division</th><th>Sub Division</th><th>Account Office</th><th>Name of BO</th><th>Distributed</th></tr></thead>`,
+      body,foot:`<tfoot><tr><td>Total</td><td>${n(new Set(rows.map(r=>r.sbd)).size)} Sub Div</td><td>${n(new Set(rows.map(r=>r.ao)).size)} AO</td><td>${n(rows.length)} BOs</td><td>${n(sum(rows,'x'))}</td></tr></tfoot>`};
+  }
+  const canDrill=canAO||canBO;
+  const body=rows.length?rows.map(r=>row(r.d,r.n,r.s,r.x,canDrill?` class="cl" data-s="${esc(r.n)}"`:'',canDrill?'<span class="arr">›</span>':'')).join("")
+    :`<tr><td colspan="7" class="na">Koi Sub Division record nahi mila.</td></tr>`;
+  return{head:head(["Division",c[2]]),body,foot:`<tfoot><tr><td>Total</td><td>${n(rows.length)} ${c[2]}</td><td>${n(sum(rows,'s'))}</td><td>${n(sum(rows,'x'))}</td><td>${n(sum(rows,'s')-sum(rows,'x'))}</td><td>${chip(sum(rows,'x'),sum(rows,'s'))}</td><td></td></tr></tfoot>`};
+}
+function bindSdbu(c,d){
+  v.querySelectorAll('.seg button[data-l]').forEach(b=>b.onclick=()=>{
+    L=b.dataset.l;
+    if(L==='sub'){S='';A='';}
+    else if(L==='ao'){A='';}
+    render();
+  });
+  const bk=v.querySelector('#bk');
+  if(bk)bk.onclick=()=>{
+    Q='';
+    if(L==='bo'&&A){A='';L=d.hasAO?'ao':'sub';}
+    else if(L==='bo'||L==='ao'){S='';A='';L='sub';}
+    render();
+  };
+  v.querySelectorAll('.bc button[data-nav]').forEach(b=>b.onclick=()=>{
+    const t=b.dataset.nav;Q='';
+    if(t==='sub'){S='';A='';L='sub';}
+    else if(t==='ao'){A='';L='ao';}
+    render();
+  });
+  const sr=v.querySelector('#srch');
+  if(sr)sr.oninput=()=>{
+    Q=sr.value;
+    const tb=sdbuTableHtml(c,d);
+    v.querySelector('#drTbl').innerHTML=tb.head+`<tbody id="drBody">${tb.body}</tbody>`+tb.foot;
+    bindSdbuRows(d);
+  };
+  bindSdbuRows(d);
+}
+function bindSdbuRows(d){
+  v.querySelectorAll('tr.cl[data-s]').forEach(r=>r.onclick=()=>{
+    S=r.dataset.s;A='';L=d.hasAO?'ao':'bo';render();
+  });
+  v.querySelectorAll('tr.cl[data-ao]').forEach(r=>r.onclick=()=>{
+    S=r.dataset.sbd;A=r.dataset.ao;L='bo';render();
+  });
+}
+function detail(c){const d=D[c[0]],dv=fl(d.div),dr=fl(d.rows),S_tot=sum(dv,"s"),X_tot=sum(dv,"x"),isSub=c[0]==='sv'||c[0]==='ss';
+if(!isSub){
+v.innerHTML=`<div class="kpis">${card("c1","Total Supplied",n(S_tot),"","📦")}${card("c2","Total Distributed",n(X_tot),"","✅")}${card("c3","Remaining Balance",n(S_tot-X_tot),"","⏳")}${card("c4","Utilization",p(X_tot,S_tot),"","📈")}${card("c5",c[2]+"s covered",n(dr.length),"","🏢")}</div>
+<h2>Division-wise summary</h2><div class="box"><table>${head(["Division","Units"])}<tbody>${dv.map(r=>row(r.d,d.rows.filter(q=>q.d==r.d).length+" "+c[2],r.s,r.x,` class="cl${F==r.d?" sel":""}" data-d="${esc(r.d)}"`)).join("")}</tbody><tfoot><tr><td>Total</td><td>${dr.length} ${c[2]}</td><td>${n(S_tot)}</td><td>${n(X_tot)}</td><td>${n(S_tot-X_tot)}</td><td>${chip(X_tot,S_tot)}</td><td></td></tr></tfoot></table></div>
 <h2>${c[2]}-wise summary</h2><div class="box"><table>${head(["Division",c[2]])}<tbody>${dr.map(r=>row(r.d,r.n,r.s,r.x,"")).join("")}</tbody></table></div>
-<p class="note">${c[3]} Chip rang: 30% ya zyada hara, 10 se 30% peela, 10% se kam laal.</p>`;}
+<p class="note">${c[3]} Chip rang: 30% ya zyada hara, 10 se 30% peela, 10% se kam laal.</p>`;return;}
+if(L==='ao'&&!d.hasAO)L=d.hasBO?'bo':'sub';
+if(L==='bo'&&!d.hasBO)L=d.hasAO?'ao':'sub';
+const aoAll=fl(d.ao||[]),boAll=fl(d.bo||[]),tb=sdbuTableHtml(c,d);
+const title=L==='ao'?'Account Office-wise summary':L==='bo'?'BO-wise summary (Name of BO)':'Sub Division-wise summary';
+const bc=(S||A)?`<div class="bc"><button id="bk">← Back</button><button data-nav="sub">All Sub Divisions</button>${S?`<span>›</span>${A?`<button data-nav="ao">${esc(S)}</button>`:`<b>${esc(S)}</b>`}`:''}${A?`<span>›</span><b>${esc(A)}</b>`:''}</div>`:'';
+const miss=[];if(!d.hasAO)miss.push('Account Office');if(!d.hasBO)miss.push('Name of BO');
+const missNote=miss.length?` (Is sheet me ${miss.join(' / ')} column header nahi mila.)`:' Sub Division ya Account Office row par click karke neeche drill-down karein.';
+v.innerHTML=`<div class="kpis">${card("c1","Total Supplied",n(S_tot),"","📦")}${card("c2","Total Distributed",n(X_tot),"","✅")}${card("c3","Remaining Balance",n(S_tot-X_tot),"","⏳")}${card("c4","Utilization",p(X_tot,S_tot),"","📈")}${card("c5",c[2]+"s covered",n(dr.length),(d.hasAO?aoAll.length+" AO":"")+(d.hasAO&&d.hasBO?" • ":"")+(d.hasBO?boAll.length+" BO":""),"🏢")}</div>
+<h2>Division-wise summary</h2><div class="box"><table>${head(["Division","Units"])}<tbody>${dv.map(r=>row(r.d,d.rows.filter(q=>q.d==r.d).length+" "+c[2],r.s,r.x,` class="cl${F==r.d?" sel":""}" data-d="${esc(r.d)}"`)).join("")}</tbody><tfoot><tr><td>Total</td><td>${dr.length} ${c[2]}</td><td>${n(S_tot)}</td><td>${n(X_tot)}</td><td>${n(S_tot-X_tot)}</td><td>${chip(X_tot,S_tot)}</td><td></td></tr></tfoot></table></div>
+<h2>${title}</h2>
+${bc}
+<div class="bar-row"><div class="seg"><button data-l="sub" aria-pressed="${L==='sub'}">Sub Division (${dr.length})</button><button data-l="ao" aria-pressed="${L==='ao'}" ${d.hasAO?'':'disabled'}>Account Office (${aoAll.length})</button><button data-l="bo" aria-pressed="${L==='bo'}" ${d.hasBO?'':'disabled'}>Name of BO (${boAll.length})</button></div><input id="srch" class="srch" type="search" placeholder="Search Sub Div / AO / BO..." value="${esc(Q)}"></div>
+<div class="box"><table id="drTbl">${tb.head}<tbody id="drBody">${tb.body}</tbody>${tb.foot}</table></div>
+<p class="note">${c[3]}${missNote} Chip rang: 30% ya zyada hara, 10 se 30% peela, 10% se kam laal.</p>`;
+bindSdbu(c,d);}
 function init(d){D=d;divs=[...new Set(Object.values(D).flatMap(c=>c.div.map(r=>r.d)))].sort();
 f.innerHTML=`<option value="">All Divisions (Ajmer Region)</option>`+divs.map(x=>`<option>${x}</option>`).join("");
 document.getElementById("meta").textContent=`Executive Monitoring • ${divs.length} Divisions • ${D.ss.rows.length} Sub-Divisions`;
 document.getElementById("src").textContent="Live Google Sheet • "+new Date().toLocaleString("en-IN");render();}
-const esc=s=>String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;");
 const showErr=e=>{document.getElementById("src").textContent="Load error";v.innerHTML='<p class="note">Data nahi aaya: '+esc(e&&e.message?e.message:e)+'</p>'};
 const has_=v=>v!==''&&v!==null&&v!==undefined&&String(v).trim()!=='';
 const num_=v=>Number(String(v).replace(/,/g,'').trim());
@@ -135,13 +226,22 @@ function parseCSV(text){
   if(cur!==''||row.length){row.push(cur);rows.push(row);}
   return rows.filter(r=>r.length>1||r[0]!=='');
 }
+function ixAny(head,pats){
+  for(const p of pats){
+    const i=p instanceof RegExp?head.findIndex(h=>p.test(h)):head.findIndex(h=>h.indexOf(p)!==-1);
+    if(i!==-1)return i;
+  }
+  return -1;
+}
+function cleanVal(v,fb){const s=String(v||'').trim().replace(/\s+/g,' ');return s||fb;}
 function summarize_(values,cfg){
   if(!values.length)throw new Error('Sheet khali hai: '+cfg.tab);
   const head=values[0].map(h=>String(h).trim().toLowerCase());
   const ix=k=>head.findIndex(h=>h.indexOf(k)!==-1);
   const iT=ix('timestamp'),iD=ix(cfg.div),iN=ix(cfg.unit),iS=ix(cfg.sup);
   if([iT,iD,iN,iS].indexOf(-1)!==-1)throw new Error('Header nahi mila: '+cfg.tab+' / '+cfg.unit);
-  const sup={},cnt={},divOf={},tally={},dSup={},dCnt={};
+  const isSub=cfg.mode==='sub',iAO=isSub?ixAny(head,AO_KEYS):-1,iBO=isSub?ixAny(head,BO_KEYS):-1;
+  const sup={},cnt={},divOf={},tally={},dSup={},dCnt={},aoMap={},boMap={};
   for(let r=1;r<values.length;r++){
     const row=values[r],d=dv_(row[iD]);
     const name=cfg.mode==='dbu'||cfg.mode==='dbusticker'?nd_(row[iN]):sb_(row[iN]);
@@ -152,13 +252,33 @@ function summarize_(values,cfg){
     }
     if(!name)continue;
     if(has_(row[iS])&&!has_(row[iT])){sup[name]=num_(row[iS]);divOf[name]=d;}
-    else if(has_(row[iT])){cnt[name]=(cnt[name]||0)+1;if(!divOf[name])divOf[name]=d;}
+    else if(has_(row[iT])){
+      cnt[name]=(cnt[name]||0)+1;if(!divOf[name])divOf[name]=d;
+      if(isSub&&(iAO!==-1||iBO!==-1)){
+        const ao=iAO!==-1?cleanVal(row[iAO],'(Unspecified AO)'):'-';
+        const bo=iBO!==-1?cleanVal(row[iBO],'(Unspecified BO)'):'';
+        const ak=name.toLowerCase()+'\0'+ao.toLowerCase();
+        if(iAO!==-1){
+          const a=aoMap[ak]||(aoMap[ak]={sbd:name,ao:ao,x:0,bos:new Set()});
+          a.x++;if(iBO!==-1&&bo)a.bos.add(bo.toLowerCase());
+        }
+        if(iBO!==-1){
+          const bk=ak+'\0'+bo.toLowerCase();
+          const b=boMap[bk]||(boMap[bk]={sbd:name,ao:ao,bo:bo,x:0});
+          b.x++;
+        }
+      }
+    }
   }
   if(cfg.mode==='dbusticker')Object.keys(tally).forEach(n=>{divOf[n]=Object.keys(tally[n]).sort((a,b)=>tally[n][b]-tally[n][a])[0];});
   const names=Object.keys(cfg.mode==='dbusticker'?cnt:Object.assign({},sup,cnt));
   const rows=names.map(n=>({d:divOf[n],n:n,s:sup[n]!=null?sup[n]:null,x:cnt[n]||0})).sort((a,b)=>a.d<b.d?-1:a.d>b.d?1:a.n<b.n?-1:a.n>b.n?1:0);
   const div=cfg.mode==='dbusticker'?Object.keys(Object.assign({},dSup,dCnt)).sort().map(d=>({d:d,s:dSup[d]!=null?dSup[d]:null,x:dCnt[d]||0})):agg_(rows);
-  return{div:div,rows:rows};
+  if(!isSub)return{div:div,rows:rows};
+  const cmp=(a,b)=>a<b?-1:a>b?1:0;
+  const ao=Object.values(aoMap).map(a=>({d:divOf[a.sbd]||'',sbd:a.sbd,ao:a.ao,bos:a.bos.size,x:a.x})).sort((a,b)=>cmp(a.d,b.d)||cmp(a.sbd,b.sbd)||cmp(a.ao,b.ao));
+  const bo=Object.values(boMap).map(b=>({d:divOf[b.sbd]||'',sbd:b.sbd,ao:b.ao,bo:b.bo,x:b.x})).sort((a,b)=>cmp(a.d,b.d)||cmp(a.sbd,b.sbd)||cmp(a.ao,b.ao)||cmp(a.bo,b.bo));
+  return{div:div,rows:rows,ao:ao,bo:bo,hasAO:iAO!==-1,hasBO:iBO!==-1};
 }
 async function fetchSheet(k,c){
   const url=`https://docs.google.com/spreadsheets/d/${c.id}/gviz/tq?tqx=out:csv&headers=1&sheet=${encodeURIComponent(c.tab)}`;
